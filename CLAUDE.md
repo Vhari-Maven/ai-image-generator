@@ -682,8 +682,9 @@ off the face and changed only the expression, as good as sunburst's
 edits. A long, exacting character prompt kept the design but dropped
 some hard constraints that sunburst honored, such as "no slits" on a skirt
 and the neckline, and framed the figure smaller. Opaque renders came back as
-JPEG (`mime_type: image/jpeg`), so expect compression artifacts under
-anything cut from them; transparent ones are PNG.
+JPEG (`mime_type: image/jpeg`; transparent ones are PNG), but the noise
+is slight: on the face edit's flat gray the render differed from the
+reference by at most 4/255 (mean ~1), well under a layer-diff threshold.
 
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the
