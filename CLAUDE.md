@@ -726,6 +726,17 @@ window plants were in no layer. Name every element you want kept. The
 first try sent the default 1:1 aspect ratio and came back square and
 reframed, which is why edits now skip it.
 
+**Decomposing a character (2026-12-11).** A full-body Varro render
+(1664×2496, transparent) split into 5 layers (base, outfit, jewelry,
+eyes and brows, mouth) in 65 s for $0.25. Base, outfit, jewelry and
+mouth lined up with the input, but the eyes came back as a huge close-up
+across the canvas, and the base lost the nose. Facial features are too
+small at full-body scale. On a 1024×640 face crop (`image_size:
+1024x640`, `remove_background: true`) a 3-layer split (face base with
+the features painted out, eyes and brows, mouth) lined up exactly: the
+stacked layers differ from the input by ~1/255 on average. 16 s, $0.10.
+Decompose faces from a face crop, one job per request.
+
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the
 text/image split as expected, so reference-image tokens are priced at
