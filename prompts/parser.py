@@ -36,6 +36,7 @@ from typing import Dict, List, Optional, Tuple
 # slot; unrecognized keys are silently dropped.
 PER_ENTRY_OVERRIDE_KEYS = (
     "size", "aspect_ratio", "quality", "style", "image_size", "thinking_level",
+    "task", "mask_image",
 )
 
 # Post-process switches and engine selection may also be set per entry;
@@ -137,6 +138,10 @@ class PromptsFileHeader:
     # and the thinking level (`minimal` … `xhigh`).
     image_size: Optional[str] = None
     thinking_level: Optional[str] = None
+    # GenAI only: `upscale` / `svg_layering` (Nano Banana 3), and a mask
+    # for a masked edit of the first input image (white = edit).
+    task: Optional[str] = None
+    mask_image: Optional[str] = None
     size: Optional[str] = None
     quality: Optional[str] = None
     style: Optional[str] = None

@@ -54,9 +54,18 @@ google-genai ≥ 3.8:
   using rembg.
 - Thought parts in the response are skipped; an `image/svg+xml` part is
   written as `<stem>.svg` beside the PNG.
-- Not wired yet: `task` (`UPSCALE`, `SVG_LAYERING`), masked edits
-  (`image_metadata.reference_type` = `BASE_IMAGE` / `MASK`),
-  `person_generation`. `output_mime_type` is Vertex-only, so opaque
+- `task:` / `--task` (Nano Banana 3): `upscale` upscales each of the
+  `input_images` to `image_size`, keeping its shape (the config's default
+  aspect ratio isn't sent), and returns one image per input (`<stem>.png`,
+  `<stem>-2.png`…). The prompt text is **not** sent with it: UPSCALE plus
+  a text part is a bare 400. The `.prompts` entry still needs a body line.
+  `svg_layering` returns an `.svg` (named `<g id=…>` layers, text as
+  `<text>`, a Google Fonts `@import`) beside a PNG preview.
+- `mask_image:` / `--mask-image` (Nano Banana 3): a masked edit. The first
+  of `input_images` goes as `BASE_IMAGE`, the mask (white = edit, same
+  size as the base) as `MASK`, other inputs untagged.
+- `person_generation` is not on the Gemini API (unknown field on
+  v1beta), so it isn't wired. `output_mime_type` is Vertex-only, so opaque
   renders may arrive as JPEG; they are re-saved as PNG and the returned
   type is kept as `mime_type` in metadata.
 - The client uses API version `v1beta`: SDK 3.x defaults to `v1`, which
@@ -685,6 +694,18 @@ and the neckline, and framed the figure smaller. Opaque renders came back as
 JPEG (`mime_type: image/jpeg`; transparent ones are PNG), but the noise
 is slight: on the face edit's flat gray the render differed from the
 reference by at most 4/255 (mean ~1), well under a layer-diff threshold.
+
+**Nano Banana 3 tasks (2026-12-11).** A masked edit (close the eyes,
+mask over the eyes of a 1024×640 face crop) changed almost nothing
+outside the mask: 0.3% of outside pixels moved more than 12/255, all in
+a thin band at the mask's edge. $0.037. Upscaling that crop to `2K` gave
+2048×1280 in 12 s for $0.050, with no thinking tokens. SVG layering of a
+flat crest took 48 s, which the cloud proxy let through (a response
+already streaming isn't cut), and returned clean, named, hand-editable
+SVG (48 paths, live text), but spent 9,642 output + 3,501 thought tokens.
+The tool prices those as image output (~$0.29); if SVG bills at a
+text-output rate, the real cost is lower. Keep SVG layering for flat
+graphic work.
 
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the
