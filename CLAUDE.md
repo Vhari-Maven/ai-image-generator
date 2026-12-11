@@ -672,6 +672,19 @@ both wastes tokens and can nudge the model toward them. State the
 positive register instead; keep only constraints that are properties
 of the result ("must not be mistakable for an official seal").
 
+**Nano Banana 3 first runs (2026-12-11, fatesworn prompts).** One roll
+each. The tokens look fixed per size: 1,120 output tokens at 1K and 1,680
+at 2K (~$0.034 / ~$0.050), plus 400 to 1,500 thought tokens at the
+default thinking level. 6 to 14 seconds each, well under the cloud
+proxy's 30-second limit. A face-expression edit of a 1024×640 crop
+(`image_size: 1024x640`, reference in `input_images`) kept every pixel
+off the face and changed only the expression, as good as sunburst's
+edits. A long, exacting character prompt kept the design but dropped
+some hard constraints that sunburst honored, such as "no slits" on a skirt
+and the neckline, and framed the figure smaller. Opaque renders came back as
+JPEG (`mime_type: image/jpeg`), so expect compression artifacts under
+anything cut from them; transparent ones are PNG.
+
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the
 text/image split as expected, so reference-image tokens are priced at
