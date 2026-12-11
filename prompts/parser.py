@@ -34,7 +34,9 @@ from typing import Dict, List, Optional, Tuple
 # Per-entry metadata keys recognized as overrides. Anything else on an
 # entry's metadata line (filename/title/description/tags/type) has its own
 # slot; unrecognized keys are silently dropped.
-PER_ENTRY_OVERRIDE_KEYS = ("size", "aspect_ratio", "quality", "style")
+PER_ENTRY_OVERRIDE_KEYS = (
+    "size", "aspect_ratio", "quality", "style", "image_size", "thinking_level",
+)
 
 # Post-process switches and engine selection may also be set per entry;
 # the entry value wins over the file header (a per-entry `false` turns a
@@ -131,7 +133,10 @@ class PromptsFileHeader:
 
     output_dir: Optional[str] = None
     aspect_ratio: Optional[str] = None
+    # GenAI only: `512` / `1K` / `2K` / `4K` / `8K` or custom `WxH` pixels,
+    # and the thinking level (`minimal` … `xhigh`).
     image_size: Optional[str] = None
+    thinking_level: Optional[str] = None
     size: Optional[str] = None
     quality: Optional[str] = None
     style: Optional[str] = None

@@ -23,7 +23,10 @@ if str(current_dir) not in sys.path:
     sys.path.insert(0, str(current_dir))
 
 from prompts.parser import ArtPrompt, PromptsFileParser, PromptsFileHeader  # noqa: E402
-from generators.google_genai import GoogleGenAIGenerator  # noqa: E402
+from generators.google_genai import (  # noqa: E402
+    GENAI_THINKING_LEVELS,
+    GoogleGenAIGenerator,
+)
 from generators.openai_image import OpenAIImageGenerator  # noqa: E402
 from config import get_config  # noqa: E402
 
@@ -96,6 +99,13 @@ Examples:
                      help="Number of images per prompt (default: 1)")
     img.add_argument("--aspect-ratio", choices=GENAI_ASPECT_RATIOS,
                      help="Override aspect ratio (GenAI only)")
+    img.add_argument("--image-size",
+                     help="Override output size (GenAI only): 512, 1K, 2K, "
+                          "4K, 8K, or custom WxH pixels (Nano Banana 3; "
+                          "custom pixels drop the aspect ratio)")
+    img.add_argument("--thinking-level", choices=GENAI_THINKING_LEVELS,
+                     help="Override thinking level (GenAI only; Gemini 3 "
+                          "image models)")
     # Size accepts arbitrary strings: gpt-image-2+ supports a wide range
     # well beyond the legacy 7-preset list. The .prompts header has always
     # been free-form here; the CLI now matches.
@@ -125,7 +135,8 @@ Examples:
                      help="API key for the service (overrides env / secrets)")
     svc.add_argument("--model",
                      help="Override model name "
-                          "(genai: gemini-3.1-flash-image-preview / "
+                          "(genai: gemini-nano-banana-3 / "
+                          "gemini-3.1-flash-image-preview / "
                           "gemini-3-pro-image-preview / gemini-2.5-flash-image; "
                           "openai: gpt-image-2.5-flare / gpt-image-2.5-sunburst / "
                           "gpt-image-2 / gpt-image-1.5 / gpt-image-1)")
@@ -457,6 +468,10 @@ def main() -> None:
     print(f"Images per prompt: {args.images_per_prompt}")
     if args.aspect_ratio:
         print(f"Aspect ratio override (GenAI): {args.aspect_ratio}")
+    if args.image_size:
+        print(f"Image size override (GenAI): {args.image_size}")
+    if args.thinking_level:
+        print(f"Thinking level override (GenAI): {args.thinking_level}")
     if args.size:
         print(f"Size override (OpenAI): {args.size}")
     if args.quality:
@@ -518,6 +533,10 @@ def main() -> None:
         if service == "genai":
             if args.aspect_ratio:
                 call_kwargs["aspect_ratio"] = args.aspect_ratio
+            if args.image_size:
+                call_kwargs["image_size"] = args.image_size
+            if args.thinking_level:
+                call_kwargs["thinking_level"] = args.thinking_level
         elif service == "openai":
             if args.size:
                 call_kwargs["size"] = args.size
