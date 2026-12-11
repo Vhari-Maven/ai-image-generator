@@ -73,7 +73,14 @@ art-generator --prompts-dir   <path>                 # one collection directory
 art-generator --list-collections                     # discover collections
 art-generator --test-connection [--service openai]   # probe API
 art-generator --dry-run ...                          # preview, don't generate
+art-generator-remove-bg <image or dir>               # background removal alone
+art-generator-reproject-layers <render> <layer.png>  # fit decomposed layers to the render
 ```
+
+Nano Banana 3 can split a render into layers (`input_images` plus a
+prompt naming each layer); `reproject_layers: true` then rebuilds them so
+they stack back into the render exactly. See
+[CLAUDE.md](CLAUDE.md#layer-decomposition-workflow) for the workflow.
 
 Per-batch overrides: `--aspect-ratio` (GenAI), `--size` / `--quality` /
 `--style` (OpenAI), `--service`, `--model`, `--images-per-prompt`,
@@ -95,6 +102,8 @@ Copy `config.yaml.example` to `config.yaml` and customize. Key settings:
   per-service defaults (used when nothing else supplies a value)
 - `postprocess.remove_background.*` — bg-removal tunables (no CLI flags
   by design; see [CLAUDE.md](CLAUDE.md#post-processing))
+- `postprocess.reproject_layers.*` — ownership tolerance and speck size
+  for layer re-projection
 
 ## Running from a git worktree
 

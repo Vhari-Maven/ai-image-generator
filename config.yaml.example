@@ -206,6 +206,15 @@ postprocess:
     # Backup existing cutout to assets/drafts/ before overwriting.
     backup: true
 
+  # Layer decompositions (`reproject_layers: true` in a .prompts file):
+  # rebuild the layers so they stack back into the first input image.
+  # A layer owns a pixel when the stack with it matches the input within
+  # `tolerance` (mean 0-255 RGB) of the stack without it; owned specks
+  # smaller than `min_island` pixels are dropped.
+  reproject_layers:
+    tolerance: 4
+    min_island: 200
+
 # API keys — normally NOT set here. Resolution order: env var →
 # /run/secrets/<stem> → gpg-decrypt <secrets_enc_dir>/<stem>.gpg → these.
 # api:

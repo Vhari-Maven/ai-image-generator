@@ -25,6 +25,7 @@ art-generator = "art_generator:main"
 prompts-from-image = "prompts_from_image:main"
 art-generator-remove-bg = "postprocess.remove_bg_cli:main"
 art-generator-slice = "postprocess.slice_cli:main"
+art-generator-reproject-layers = "postprocess.reproject_cli:main"
 
 [dependency-groups]
 dev = [

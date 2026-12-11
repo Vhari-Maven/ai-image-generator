@@ -434,7 +434,9 @@ ai-image-generator/
 │   ├── pipeline.py          # PostprocessStage protocol + run_pipeline driver
 │   ├── stages.py            # Concrete stage wrappers (RemoveBackgroundStage)
 │   ├── remove_bg.py         # rembg + chroma-key knockout/spill/dead-pixel/trim
-│   └── remove_bg_cli.py     # `art-generator-remove-bg` standalone CLI (single + batch)
+│   ├── remove_bg_cli.py     # `art-generator-remove-bg` standalone CLI (single + batch)
+│   ├── reproject.py         # group stage: decomposed layers → stack matches input
+│   └── reproject_cli.py     # `art-generator-reproject-layers` standalone CLI
 ├── prompts/
 │   └── parser.py            # `.prompts` file format spec + parser
 └── tests/                   # pytest; `uv run pytest -q tests`
@@ -481,8 +483,20 @@ Stages today (registration order = execution order):
    Examples: `slice_grid: 4x2`, `slice_grid: 4x2 uniform`,
    `slice_grid: 4x2 grid padding=4`.
 
+One **group stage** runs after those, once per response on all its
+images (the layers of a decomposition), whether or not the background
+was native:
+
+4. **`ReprojectLayersStage`**: gated by `reproject_layers:`. Rebuilds
+   the layers so they stack back into the first of `input_images`,
+   writing `<stem>-reproj.png` beside each layer. See *Layer
+   decomposition workflow* below. Group stages register with
+   `register_group()` and implement `apply_group(paths, reference,
+   prompt, config)`; the Gemini generator calls them
+   (`_run_group_postprocess`).
+
 Every stage switch (`remove_background:`, `pixel_art_knockout:`,
-`slice_grid:`), like `service:` / `model:`, may be set in the file header
+`slice_grid:`, `reproject_layers:`), like `service:` / `model:`, may be set in the file header
 or in an entry block; **the entry value wins**, so a mixed file can set
 `remove_background: true` in the header and `remove_background: false`
 on the one opaque scene. Off values are `false`, `no`, `0`, `off`,
@@ -555,6 +569,45 @@ a plain `uv sync` in this repo installs them automatically. They are NOT
 included when this tool is consumed as a library from another project. If a user removes the group manually
 and then triggers bg removal, they get a friendly `BgRemovalNotInstalled`
 message with the install command.
+
+## Layer decomposition workflow
+
+Splitting a finished render into layers for a game rig (a dressable
+character, expression layers, a scene's furniture) on Nano Banana 3.
+
+1. **Prompt the split.** `input_images:` the render, `image_size:` its
+   scale (`2K` for a full figure), `remove_background: true` for a
+   cut-out character (off for an opaque scene). Ask for N registered,
+   full-canvas layers (3 to 6), bottom first, and name everything that
+   goes on each; anything unnamed is dropped. For a character's base,
+   say what it wears and that it fits *inside* the outfit's coverage,
+   and name the skin that must stay bare (a slit, the midriff).
+   Facial features are too small at full-body scale: split a face from a
+   face crop in its own request.
+2. **Re-project.** Add `reproject_layers: true`, or run it afterwards:
+
+   ```bash
+   art-generator-reproject-layers <render.png> <layer.png>
+   ```
+
+   (one layer path picks up its `-2`, `-3`... siblings). The model's
+   layers get the structure right but not every pixel: an outfit paints
+   fabric the render never showed, hems land a few pixels off, a base
+   redraws skin a little differently. The render is ground truth for
+   what it shows, so the stage keeps from the model only *which layer
+   is in front* at each pixel (the topmost layer whose removal makes the
+   stack match the render worse) and *what is hidden* (a layer's own
+   painting under the layers above), and copies every visible pixel from
+   the render into the layer that owns it. The stacked `-reproj` layers
+   rebuild the render to well under 1/255 on average.
+3. **Check the seams.** They sit inside lower layers, where the render's
+   pixels meet the model's hidden painting (a tattoo that doesn't carry
+   across, a strap's ghost on a foot), and show only when an upper layer
+   comes off. Fix one with a masked edit of that layer (`mask_image:`
+   over the seam, the layer in `input_images`), ~$0.04 at 2K.
+
+Tuning lives in `postprocess.reproject_layers` (`tolerance`,
+`min_island`) in config.yaml, shared by the stage and the CLI.
 
 ## Troubleshooting
 
@@ -750,8 +803,9 @@ back to within ~2/255 on average. Ask for underwear that fits *inside*
 the outfit's coverage and name the skin that must stay bare (a slit, the
 midriff): an earlier "underlayer to mid-thigh" showed through the skirt's
 slit. The outfit layer still paints hidden fabric (the skirt's back panel
-behind the slit leg). Trimming it where the base alone matches the input
-better fixes most of that for free, leaving faint hem lines.
+behind the slit leg). Re-projecting the layers onto the input
+(`reproject_layers`, see the workflow above) fixed that for free: the
+stack went from ~9/255 off on visible pixels to 0.00.
 
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the

@@ -9,10 +9,19 @@ To add a new stage:
   2. Add a matching `Optional[str]` field to `PromptsFileHeader`.
   3. Register the stage below — registration order = execution order.
 """
-from .pipeline import PostprocessStage, register, registered_stages, run_pipeline
+from .pipeline import (
+    PostprocessStage,
+    group_stages_apply,
+    register,
+    register_group,
+    registered_stages,
+    run_group_pipeline,
+    run_pipeline,
+)
 from .stages import RemoveBackgroundStage
 from .pixel_knockout import PixelArtKnockoutStage
 from .slice import SliceStage
+from .reproject import ReprojectLayersStage
 
 # Registration order matters: knockout stages run before slicing so the
 # cutout PNG exists by the time SliceStage looks for one. RemoveBackground
@@ -22,11 +31,18 @@ register(RemoveBackgroundStage())
 register(PixelArtKnockoutStage())
 register(SliceStage())
 
+# Group stages run once per response, on all its images (decomposed layers).
+register_group(ReprojectLayersStage())
+
 __all__ = [
     "PostprocessStage",
     "register",
     "registered_stages",
     "run_pipeline",
+    "register_group",
+    "run_group_pipeline",
+    "group_stages_apply",
+    "ReprojectLayersStage",
     "RemoveBackgroundStage",
     "PixelArtKnockoutStage",
     "SliceStage",

@@ -103,3 +103,43 @@ def run_pipeline(image_path: Path, prompt: "ArtPrompt", config) -> None:
             stage.apply(image_path, prompt, config)
         except Exception as e:
             print(f"  ⚠ {stage.name} failed: {e}")
+
+
+# Group stages run once on every image of one response (the layers of a
+# decomposition), after the per-image stages. A group stage has `name`,
+# `applies(prompt)` and `apply_group(paths, reference, prompt, config)`,
+# where `reference` is the first input image.
+_GROUP_STAGES: List = []
+
+
+def register_group(stage) -> None:
+    """Add a group stage. Order of registration = order of execution."""
+    for attr in ("name", "applies", "apply_group"):
+        if not hasattr(stage, attr):
+            raise TypeError(f"{stage!r} is not a group stage (needs `{attr}`)")
+    _GROUP_STAGES.append(stage)
+
+
+def group_stages_apply(prompt: "ArtPrompt") -> bool:
+    """True when any group stage opts in for `prompt`."""
+    return any(_safe_applies(stage, prompt) for stage in _GROUP_STAGES)
+
+
+def _safe_applies(stage, prompt) -> bool:
+    try:
+        return bool(stage.applies(prompt))
+    except Exception as e:
+        print(f"  ⚠ {stage.name}.applies() raised: {e}")
+        return False
+
+
+def run_group_pipeline(paths, reference, prompt: "ArtPrompt", config) -> None:
+    """Run the group stages on one response's images. Failures are
+    logged and swallowed, like the per-image stages."""
+    for stage in _GROUP_STAGES:
+        if not _safe_applies(stage, prompt):
+            continue
+        try:
+            stage.apply_group([Path(p) for p in paths], reference, prompt, config)
+        except Exception as e:
+            print(f"  ⚠ {stage.name} failed: {e}")

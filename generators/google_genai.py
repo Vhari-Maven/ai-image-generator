@@ -184,20 +184,38 @@ class GoogleGenAIGenerator(BaseGenerator):
             stem = (
                 f"{base_filename}_{i+1:03d}" if num_images > 1 else base_filename
             )
-            saved_paths.extend(
-                self._save_response_parts(
-                    response,
-                    prompt,
-                    output_dir,
-                    stem,
-                    request_params=request_params,
-                    usage=usage,
-                    elapsed=elapsed,
-                    run_postprocess=not native_transparent,
-                )
+            response_paths = self._save_response_parts(
+                response,
+                prompt,
+                output_dir,
+                stem,
+                request_params=request_params,
+                usage=usage,
+                elapsed=elapsed,
+                run_postprocess=not native_transparent,
             )
+            saved_paths.extend(response_paths)
+            self._run_group_postprocess(prompt, response_paths)
 
         return saved_paths
+
+    def _run_group_postprocess(self, prompt: ArtPrompt, paths: List[str]) -> None:
+        """Run the group stages (e.g. `reproject_layers`) once on all the
+        raster images of one response, with the first input image as the
+        reference. Runs whether or not the background was native."""
+        try:
+            from postprocess import group_stages_apply, run_group_pipeline
+        except ImportError as e:
+            print(f"  ⚠ postprocess pipeline could not be imported: {e}")
+            return
+        if not group_stages_apply(prompt):
+            return
+        rasters = [p for p in paths if p.lower().endswith(".png")]
+        if not getattr(prompt, "input_images", None):
+            print("  ⚠ group postprocess needs input_images (the reference), skipped")
+            return
+        reference = self._load_input_images(prompt)[0]
+        run_group_pipeline(rasters, reference, prompt, self.config)
 
     def _resolve_request_params(
         self,

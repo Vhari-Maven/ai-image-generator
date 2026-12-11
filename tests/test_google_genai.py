@@ -299,3 +299,30 @@ class TestEditAspect:
         prompt.input_images = [str(ref)]
         _, cfg = _run(gen, tmp_path, [_part(_png_bytes())], prompt)
         assert cfg.image_config.aspect_ratio == "16:9"
+
+
+class TestGroupPostprocess:
+    def test_reproject_runs_once_on_all_layers(self, gen, tmp_path, monkeypatch):
+        ref = tmp_path / "ref.png"
+        Image.new("RGBA", (8, 8), (200, 150, 200, 255)).save(ref)
+        prompt = _Prompt()
+        prompt.input_images = [str(ref)]
+        prompt.reproject_layers = "true"
+        calls = []
+        import postprocess.reproject as rp
+        monkeypatch.setattr(
+            rp.ReprojectLayersStage, "apply_group",
+            lambda self, paths, reference, p, cfg: calls.append(
+                ([x.name for x in paths], reference.size)),
+        )
+        _run(gen, tmp_path, [_part(_png_bytes("RGBA")), _part(_png_bytes("RGBA"))],
+             prompt)
+        assert calls == [(["p.png", "p-2.png"], (8, 8))]
+
+    def test_off_by_default(self, gen, tmp_path, monkeypatch):
+        calls = []
+        import postprocess.reproject as rp
+        monkeypatch.setattr(rp.ReprojectLayersStage, "apply_group",
+                            lambda *a: calls.append(a))
+        _run(gen, tmp_path, [_part(_png_bytes()), _part(_png_bytes())])
+        assert calls == []
