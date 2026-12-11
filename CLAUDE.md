@@ -744,6 +744,15 @@ layer that sits seamlessly in place. $0.037 per mood. Take the boxes
 from alpha > 200 and drop specks: the feature layers carry faint stray
 alpha across the canvas.
 
+**Decomposing clothes (2026-12-11).** Varro's full-body render split
+into 3 layers (base, outfit, jewelry) at 2K in 40 s for $0.15, stacking
+back to within ~2/255 on average. Ask for underwear that fits *inside*
+the outfit's coverage and name the skin that must stay bare (a slit, the
+midriff): an earlier "underlayer to mid-thigh" showed through the skirt's
+slit. The outfit layer still paints hidden fabric (the skirt's back panel
+behind the slit leg). Trimming it where the base alone matches the input
+better fixes most of that for free, leaving faint hem lines.
+
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the
 text/image split as expected, so reference-image tokens are priced at
