@@ -36,6 +36,7 @@ from typing import Dict, List, Optional, Tuple
 # slot; unrecognized keys are silently dropped.
 PER_ENTRY_OVERRIDE_KEYS = (
     "size", "aspect_ratio", "quality", "style", "image_size", "thinking_level",
+    "task", "mask_image",
 )
 
 # Post-process switches and engine selection may also be set per entry;
@@ -43,7 +44,12 @@ PER_ENTRY_OVERRIDE_KEYS = (
 # header-level `true` off for that image). Kept apart from
 # PER_ENTRY_OVERRIDE_KEYS because they are surfaced as dedicated ArtPrompt
 # fields, not via the generic `overrides` dict.
-PER_ENTRY_STAGE_KEYS = ("remove_background", "pixel_art_knockout", "slice_grid")
+PER_ENTRY_STAGE_KEYS = (
+    "remove_background",
+    "pixel_art_knockout",
+    "slice_grid",
+    "reproject_layers",
+)
 PER_ENTRY_ENGINE_KEYS = ("service", "model")
 
 # All keys the entry-block parser treats as metadata. Lines whose key isn't
@@ -105,6 +111,10 @@ class ArtPrompt:
     # (or its cutout if a knockout stage produced one) into per-cell PNGs
     # at <stem>-sprites/ next to the source. See postprocess/slice.py.
     slice_grid: Optional[str] = None
+    # Layer re-projection switch for decompositions: rebuild the
+    # response's layers so they stack back into the first input image.
+    # See postprocess/reproject.py.
+    reproject_layers: Optional[str] = None
     # Reference images to feed into the model alongside the prompt. When
     # non-empty, generators route through their edit / multi-image path
     # (OpenAI `images.edit`; Gemini `generate_content` with PIL images
@@ -137,6 +147,10 @@ class PromptsFileHeader:
     # and the thinking level (`minimal` … `xhigh`).
     image_size: Optional[str] = None
     thinking_level: Optional[str] = None
+    # GenAI only: `upscale` / `svg_layering` (Nano Banana 3), and a mask
+    # for a masked edit of the first input image (white = edit).
+    task: Optional[str] = None
+    mask_image: Optional[str] = None
     size: Optional[str] = None
     quality: Optional[str] = None
     style: Optional[str] = None
@@ -151,6 +165,8 @@ class PromptsFileHeader:
     pixel_art_knockout: Optional[str] = None
     # Auto-slice spec ("<cols>x<rows> [flags]"). See ArtPrompt docstring.
     slice_grid: Optional[str] = None
+    # Layer re-projection switch. See ArtPrompt docstring.
+    reproject_layers: Optional[str] = None
     # File-level default for reference inputs; merged with per-entry
     # `input_images` (entry wins, header is fallback). Stored raw as
     # comma-separated string here; resolved to a list in `to_art_prompt`.
@@ -207,6 +223,7 @@ class PromptsFileEntry:
         remove_background = self._entry_or_header("remove_background")
         pixel_art_knockout = self._entry_or_header("pixel_art_knockout")
         slice_grid = self._entry_or_header("slice_grid")
+        reproject_layers = self._entry_or_header("reproject_layers")
 
         # input_images: entry value wins over file header.
         raw_inputs = self.input_images
@@ -231,6 +248,7 @@ class PromptsFileEntry:
             remove_background=remove_background,
             pixel_art_knockout=pixel_art_knockout,
             slice_grid=slice_grid,
+            reproject_layers=reproject_layers,
             input_images=_parse_image_list(raw_inputs),
             service=service,
             model=model,

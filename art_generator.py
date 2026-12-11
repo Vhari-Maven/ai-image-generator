@@ -24,6 +24,7 @@ if str(current_dir) not in sys.path:
 
 from prompts.parser import ArtPrompt, PromptsFileParser, PromptsFileHeader  # noqa: E402
 from generators.google_genai import (  # noqa: E402
+    GENAI_TASKS,
     GENAI_THINKING_LEVELS,
     GoogleGenAIGenerator,
 )
@@ -106,6 +107,14 @@ Examples:
     img.add_argument("--thinking-level", choices=GENAI_THINKING_LEVELS,
                      help="Override thinking level (GenAI only; Gemini 3 "
                           "image models)")
+    img.add_argument("--task", choices=GENAI_TASKS,
+                     help="Image task (GenAI, Nano Banana 3): upscale the "
+                          "input images to --image-size, or return the "
+                          "image as SVG layers")
+    img.add_argument("--mask-image",
+                     help="Mask for a masked edit (GenAI, Nano Banana 3): "
+                          "white marks the area of the first input image "
+                          "to change; must match its size")
     # Size accepts arbitrary strings: gpt-image-2+ supports a wide range
     # well beyond the legacy 7-preset list. The .prompts header has always
     # been free-form here; the CLI now matches.
@@ -537,6 +546,10 @@ def main() -> None:
                 call_kwargs["image_size"] = args.image_size
             if args.thinking_level:
                 call_kwargs["thinking_level"] = args.thinking_level
+            if args.task:
+                call_kwargs["task"] = args.task
+            if args.mask_image:
+                call_kwargs["mask_image"] = args.mask_image
         elif service == "openai":
             if args.size:
                 call_kwargs["size"] = args.size

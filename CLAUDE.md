@@ -46,17 +46,36 @@ google-genai ≥ 3.8:
 - `thinking_level:` / `--thinking-level`: `minimal` … `xhigh`. Nano
   Banana 3 accepts only `minimal`, `medium` and `high`; `low` and `xhigh`
   are a 400 (probed 2026-12-11). Thought
-  tokens land in PNG metadata as `thoughts_tokens`; they are not priced
-  in `pricing.py` yet.
+  tokens land in PNG metadata as `thoughts_tokens` and are priced at the
+  model's text-output rate ($7.50/M on Nano Banana 3, from 2.1's launch
+  coverage, unverified).
 - `remove_background: true` on Nano Banana 3 sends
   `background=TRANSPARENT` and skips rembg, like the OpenAI path; a rembg
   model name still forces the local pipeline. Older Gemini models keep
   using rembg.
 - Thought parts in the response are skipped; an `image/svg+xml` part is
   written as `<stem>.svg` beside the PNG.
-- Not wired yet: `task` (`UPSCALE`, `SVG_LAYERING`), masked edits
-  (`image_metadata.reference_type` = `BASE_IMAGE` / `MASK`),
-  `person_generation`. `output_mime_type` is Vertex-only, so opaque
+- `task:` / `--task` (Nano Banana 3): `upscale` upscales each of the
+  `input_images` to `image_size`, keeping its shape (the config's default
+  aspect ratio isn't sent), and returns one image per input (`<stem>.png`,
+  `<stem>-2.png`…). The prompt text is **not** sent with it: UPSCALE plus
+  a text part is a bare 400. The `.prompts` entry still needs a body line.
+  `svg_layering` returns an `.svg` (named `<g id=…>` layers, text as
+  `<text>`, a Google Fonts `@import`) beside a PNG preview.
+- Layer decomposition (Nano Banana 3) has no parameter: send the image
+  in `input_images` and ask in the prompt for N registered, full-canvas
+  layers (3 to 6), naming what goes on each, with layer 0 the background
+  filled in. The response holds N images, saved `<stem>.png`,
+  `<stem>-2.png`…: layer 0 opaque (JPEG), the rest transparent PNG.
+  Leave `remove_background` off, or every layer comes back transparent,
+  layer 0 too. Billed per layer (4 layers at 1K: 4,480 tokens, $0.14).
+- With `input_images` and no explicit `aspect_ratio`, the config's
+  default aspect ratio is not sent, so an edit keeps its input's shape.
+- `mask_image:` / `--mask-image` (Nano Banana 3): a masked edit. The first
+  of `input_images` goes as `BASE_IMAGE`, the mask (white = edit, same
+  size as the base) as `MASK`, other inputs untagged.
+- `person_generation` is not on the Gemini API (unknown field on
+  v1beta), so it isn't wired. `output_mime_type` is Vertex-only, so opaque
   renders may arrive as JPEG; they are re-saved as PNG and the returned
   type is kept as `mime_type` in metadata.
 - The client uses API version `v1beta`: SDK 3.x defaults to `v1`, which
@@ -416,7 +435,9 @@ ai-image-generator/
 │   ├── pipeline.py          # PostprocessStage protocol + run_pipeline driver
 │   ├── stages.py            # Concrete stage wrappers (RemoveBackgroundStage)
 │   ├── remove_bg.py         # rembg + chroma-key knockout/spill/dead-pixel/trim
-│   └── remove_bg_cli.py     # `art-generator-remove-bg` standalone CLI (single + batch)
+│   ├── remove_bg_cli.py     # `art-generator-remove-bg` standalone CLI (single + batch)
+│   ├── reproject.py         # group stage: decomposed layers → stack matches input
+│   └── reproject_cli.py     # `art-generator-reproject-layers` standalone CLI
 ├── prompts/
 │   └── parser.py            # `.prompts` file format spec + parser
 └── tests/                   # pytest; `uv run pytest -q tests`
@@ -463,8 +484,20 @@ Stages today (registration order = execution order):
    Examples: `slice_grid: 4x2`, `slice_grid: 4x2 uniform`,
    `slice_grid: 4x2 grid padding=4`.
 
+One **group stage** runs after those, once per response on all its
+images (the layers of a decomposition), whether or not the background
+was native:
+
+4. **`ReprojectLayersStage`**: gated by `reproject_layers:`. Rebuilds
+   the layers so they stack back into the first of `input_images`,
+   writing `<stem>-reproj.png` beside each layer. See *Layer
+   decomposition workflow* below. Group stages register with
+   `register_group()` and implement `apply_group(paths, reference,
+   prompt, config)`; the Gemini generator calls them
+   (`_run_group_postprocess`).
+
 Every stage switch (`remove_background:`, `pixel_art_knockout:`,
-`slice_grid:`), like `service:` / `model:`, may be set in the file header
+`slice_grid:`, `reproject_layers:`), like `service:` / `model:`, may be set in the file header
 or in an entry block; **the entry value wins**, so a mixed file can set
 `remove_background: true` in the header and `remove_background: false`
 on the one opaque scene. Off values are `false`, `no`, `0`, `off`,
@@ -537,6 +570,45 @@ a plain `uv sync` in this repo installs them automatically. They are NOT
 included when this tool is consumed as a library from another project. If a user removes the group manually
 and then triggers bg removal, they get a friendly `BgRemovalNotInstalled`
 message with the install command.
+
+## Layer decomposition workflow
+
+Splitting a finished render into layers for a game rig (a dressable
+character, expression layers, a scene's furniture) on Nano Banana 3.
+
+1. **Prompt the split.** `input_images:` the render, `image_size:` its
+   scale (`2K` for a full figure), `remove_background: true` for a
+   cut-out character (off for an opaque scene). Ask for N registered,
+   full-canvas layers (3 to 6), bottom first, and name everything that
+   goes on each; anything unnamed is dropped. For a character's base,
+   say what it wears and that it fits *inside* the outfit's coverage,
+   and name the skin that must stay bare (a slit, the midriff).
+   Facial features are too small at full-body scale: split a face from a
+   face crop in its own request.
+2. **Re-project.** Add `reproject_layers: true`, or run it afterwards:
+
+   ```bash
+   art-generator-reproject-layers <render.png> <layer.png>
+   ```
+
+   (one layer path picks up its `-2`, `-3`... siblings). The model's
+   layers get the structure right but not every pixel: an outfit paints
+   fabric the render never showed, hems land a few pixels off, a base
+   redraws skin a little differently. The render is ground truth for
+   what it shows, so the stage keeps from the model only *which layer
+   is in front* at each pixel (the topmost layer whose removal makes the
+   stack match the render worse) and *what is hidden* (a layer's own
+   painting under the layers above), and copies every visible pixel from
+   the render into the layer that owns it. The stacked `-reproj` layers
+   rebuild the render to well under 1/255 on average.
+3. **Check the seams.** They sit inside lower layers, where the render's
+   pixels meet the model's hidden painting (a tattoo that doesn't carry
+   across, a strap's ghost on a foot), and show only when an upper layer
+   comes off. Fix one with a masked edit of that layer (`mask_image:`
+   over the seam, the layer in `input_images`), ~$0.04 at 2K.
+
+Tuning lives in `postprocess.reproject_layers` (`tolerance`,
+`min_island`) in config.yaml, shared by the stage and the CLI.
 
 ## Troubleshooting
 
@@ -685,6 +757,56 @@ and the neckline, and framed the figure smaller. Opaque renders came back as
 JPEG (`mime_type: image/jpeg`; transparent ones are PNG), but the noise
 is slight: on the face edit's flat gray the render differed from the
 reference by at most 4/255 (mean ~1), well under a layer-diff threshold.
+
+**Nano Banana 3 tasks (2026-12-11).** A masked edit (close the eyes,
+mask over the eyes of a 1024×640 face crop) changed almost nothing
+outside the mask: 0.3% of outside pixels moved more than 12/255, all in
+a thin band at the mask's edge. $0.037. Upscaling that crop to `2K` gave
+2048×1280 in 12 s for $0.050, with no thinking tokens. SVG layering of a
+flat crest took 48 s, which the cloud proxy let through (a response
+already streaming isn't cut), and returned clean, named, hand-editable
+SVG (48 paths, live text), but spent 9,642 output + 3,501 thought tokens.
+The tool prices those as image output (~$0.29); if SVG bills at a
+text-output rate, the real cost is lower. Keep SVG layering for flat
+graphic work.
+
+**Nano Banana 3 layer decomposition (2026-12-11).** The bench
+background (1536×1024) split into 4 prompted layers (room, cabinets,
+benches, small objects) in 28 s for $0.14, at 1248×832. Layer 0 had the
+furniture removed and the floor and walls filled in convincingly; the
+other layers were clean cutouts that stacked back into the picture. It
+dropped things the prompt didn't name: the hanging lamps, the rug and the
+window plants were in no layer. Name every element you want kept. The
+first try sent the default 1:1 aspect ratio and came back square and
+reframed, which is why edits now skip it.
+
+**Decomposing a character (2026-12-11).** A full-body Varro render
+(1664×2496, transparent) split into 5 layers (base, outfit, jewelry,
+eyes and brows, mouth) in 65 s for $0.25. Base, outfit, jewelry and
+mouth lined up with the input, but the eyes came back as a huge close-up
+across the canvas, and the base lost the nose. Facial features are too
+small at full-body scale. On a 1024×640 face crop (`image_size:
+1024x640`, `remove_background: true`) a 3-layer split (face base with
+the features painted out, eyes and brows, mouth) lined up exactly: the
+stacked layers differ from the input by ~1/255 on average. 16 s, $0.10.
+Decompose faces from a face crop, one job per request. Then a masked
+edit of the same crop (eyes-and-brows box plus mouth box, cut from the
+decomposed feature layers' bounding boxes, ~12% of the crop) made a
+teasing expression that changed 0.16% of pixels outside the mask. The
+masked region, feathered and laid on the blank base, gives an expression
+layer that sits seamlessly in place. $0.037 per mood. Take the boxes
+from alpha > 200 and drop specks: the feature layers carry faint stray
+alpha across the canvas.
+
+**Decomposing clothes (2026-12-11).** Varro's full-body render split
+into 3 layers (base, outfit, jewelry) at 2K in 40 s for $0.15, stacking
+back to within ~2/255 on average. Ask for underwear that fits *inside*
+the outfit's coverage and name the skin that must stay bare (a slit, the
+midriff): an earlier "underlayer to mid-thigh" showed through the skirt's
+slit. The outfit layer still paints hidden fabric (the skirt's back panel
+behind the slit leg). Re-projecting the layers onto the input
+(`reproject_layers`, see the workflow above) fixed that for free: the
+stack went from ~9/255 off on visible pixels to 0.00.
 
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the

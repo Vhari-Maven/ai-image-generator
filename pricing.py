@@ -39,18 +39,20 @@ def _openai_rates(model: str):
     return None
 
 # Gemini image models — per-million-token rates (USD).
-# Image output billed at the image-output rate; text prompt billed at input rate.
-# Thinking tokens (usage thoughts_token_count) are not priced here yet.
+# Image output billed at the image-output rate; text prompt billed at input
+# rate; thinking tokens (usage thoughts_token_count, reported apart from the
+# image's candidates tokens) billed at the text-output rate.
 # gemini-nano-banana-3 and -2.1 rates (2026-12-11) are from launch coverage
-# (~$0.034 per 1K image), not yet checked against Google's pricing page.
+# (~$0.034 per 1K image, $7.50/M text and thinking output on 2.1; 3 assumed
+# the same), not yet checked against Google's pricing page.
 _GEMINI_TOKEN_RATES_USD_PER_M = {
-    "gemini-nano-banana-3":           {"input": 1.50, "image_output": 30.00},
-    "gemini-nano-banana-2.1":         {"input": 1.50, "image_output": 30.00},
-    "gemini-3.1-flash-image-preview": {"input": 0.50, "image_output": 60.00},
-    "gemini-3.1-flash-image":         {"input": 0.50, "image_output": 60.00},
-    "gemini-3-pro-image-preview":     {"input": 2.00, "image_output": 120.00},
-    "gemini-3-pro-image":             {"input": 2.00, "image_output": 120.00},
-    "gemini-2.5-flash-image":         {"input": 0.30, "image_output": 30.00},
+    "gemini-nano-banana-3":           {"input": 1.50, "image_output": 30.00,  "text_output": 7.50},
+    "gemini-nano-banana-2.1":         {"input": 1.50, "image_output": 30.00,  "text_output": 7.50},
+    "gemini-3.1-flash-image-preview": {"input": 0.50, "image_output": 60.00,  "text_output": 3.00},
+    "gemini-3.1-flash-image":         {"input": 0.50, "image_output": 60.00,  "text_output": 3.00},
+    "gemini-3-pro-image-preview":     {"input": 2.00, "image_output": 120.00, "text_output": 12.00},
+    "gemini-3-pro-image":             {"input": 2.00, "image_output": 120.00, "text_output": 12.00},
+    "gemini-2.5-flash-image":         {"input": 0.30, "image_output": 30.00,  "text_output": 2.50},
 }
 
 
@@ -71,6 +73,7 @@ def get_cost_usd(
     output_tokens: Optional[int] = None,
     total_tokens: Optional[int] = None,
     image_input_tokens: Optional[int] = None,
+    thoughts_tokens: Optional[int] = None,
 ) -> Optional[float]:
     """
     Look up the cost in USD for a single generated image.
@@ -83,7 +86,8 @@ def get_cost_usd(
     Gemini: priced per token. If both input_tokens and output_tokens are
     given, computes the exact split. If only total_tokens is given, treats
     the whole count as image output (small overestimate, since text input is
-    cheaper than image output).
+    cheaper than image output). `thoughts_tokens`, when given, are billed
+    at the model's text-output rate on top.
 
     Returns None when pricing cannot be determined.
     """
@@ -106,6 +110,7 @@ def get_cost_usd(
             cost = (
                 input_tokens * rates["input"]
                 + output_tokens * rates["image_output"]
+                + (thoughts_tokens or 0) * rates["text_output"]
             ) / 1_000_000
             return round(cost, 6)
         if total_tokens is not None:

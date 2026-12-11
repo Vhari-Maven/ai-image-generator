@@ -38,6 +38,8 @@ from config import get_config  # noqa: E402
 # Nano Banana 3); the API rejects what a model can't do.
 GENAI_IMAGE_SIZES = ("512", "1K", "2K", "4K", "8K")
 GENAI_THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh")
+# `image_config.task` values, as typed in `.prompts` (`task: upscale`).
+GENAI_TASKS = ("upscale", "svg_layering")
 
 # Models that take `image_config.background` (native transparent PNG).
 # Prefix-matched so dated snapshots count.
@@ -124,6 +126,8 @@ class GoogleGenAIGenerator(BaseGenerator):
         aspect_ratio: Optional[str] = None,
         image_size: Optional[str] = None,
         thinking_level: Optional[str] = None,
+        task: Optional[str] = None,
+        mask_image: Optional[str] = None,
         **_unused,
     ) -> List[str]:
         """Generate `num_images` images. Gemini returns one per call, so loop."""
@@ -131,25 +135,31 @@ class GoogleGenAIGenerator(BaseGenerator):
         print(f"Prompt: {prompt.prompt[:100]}...")
 
         request_params = self._resolve_request_params(
-            prompt, aspect_ratio, image_size, thinking_level
+            prompt, aspect_ratio, image_size, thinking_level, task
         )
         native_transparent = self._wants_native_transparency(prompt)
         if native_transparent:
             request_params["background"] = "TRANSPARENT"
             print(f"  Using native transparent background ({self.model_name})")
-        for key in ("aspect_ratio", "image_size", "thinking_level"):
+        for key in ("task", "aspect_ratio", "image_size", "thinking_level"):
             if request_params.get(key):
                 print(f"  Using {key.replace('_', ' ')}: {request_params[key]}")
 
-        # Multi-image input: prepend reference images to `contents` ahead
-        # of the prompt text. Gemini's generate_content accepts PIL Image
-        # objects directly. When `input_images` is empty, contents is
-        # text-only as before.
-        reference_images = self._load_input_images(prompt)
-        if reference_images:
+        # Reference images go ahead of the prompt text. With a mask, the
+        # first input is tagged BASE_IMAGE and the mask MASK, so the model
+        # edits only the white area of the mask.
+        reference_parts = self._reference_parts(prompt, mask_image)
+        request_params["mask_image"] = mask_image or (
+            getattr(prompt, "overrides", {}) or {}
+        ).get("mask_image")
+        if reference_parts:
             print(
-                f"  Using {len(reference_images)} reference image(s) "
+                f"  Using {len(reference_parts)} reference image(s) "
                 f"in contents"
+            )
+        if request_params.get("task") == "upscale" and not reference_parts:
+            raise ValueError(
+                f"task: upscale needs input_images (prompt '{prompt.id}')"
             )
 
         gen_config = self._build_generate_config(request_params)
@@ -157,7 +167,11 @@ class GoogleGenAIGenerator(BaseGenerator):
         base_filename = Path(prompt.filename).stem
 
         for i in range(num_images):
-            contents: List[Any] = list(reference_images) + [prompt.prompt]
+            # UPSCALE takes the images alone: a text part with it is a
+            # bare 400 INVALID_ARGUMENT (observed 2026-12-11).
+            contents: List[Any] = list(reference_parts)
+            if request_params.get("task") != "upscale":
+                contents.append(prompt.prompt)
             response, elapsed = self._timed_call(
                 lambda: self.client.models.generate_content(
                     model=self.model_name,
@@ -170,20 +184,38 @@ class GoogleGenAIGenerator(BaseGenerator):
             stem = (
                 f"{base_filename}_{i+1:03d}" if num_images > 1 else base_filename
             )
-            saved_paths.extend(
-                self._save_response_parts(
-                    response,
-                    prompt,
-                    output_dir,
-                    stem,
-                    request_params=request_params,
-                    usage=usage,
-                    elapsed=elapsed,
-                    run_postprocess=not native_transparent,
-                )
+            response_paths = self._save_response_parts(
+                response,
+                prompt,
+                output_dir,
+                stem,
+                request_params=request_params,
+                usage=usage,
+                elapsed=elapsed,
+                run_postprocess=not native_transparent,
             )
+            saved_paths.extend(response_paths)
+            self._run_group_postprocess(prompt, response_paths)
 
         return saved_paths
+
+    def _run_group_postprocess(self, prompt: ArtPrompt, paths: List[str]) -> None:
+        """Run the group stages (e.g. `reproject_layers`) once on all the
+        raster images of one response, with the first input image as the
+        reference. Runs whether or not the background was native."""
+        try:
+            from postprocess import group_stages_apply, run_group_pipeline
+        except ImportError as e:
+            print(f"  ⚠ postprocess pipeline could not be imported: {e}")
+            return
+        if not group_stages_apply(prompt):
+            return
+        rasters = [p for p in paths if p.lower().endswith(".png")]
+        if not getattr(prompt, "input_images", None):
+            print("  ⚠ group postprocess needs input_images (the reference), skipped")
+            return
+        reference = self._load_input_images(prompt)[0]
+        run_group_pipeline(rasters, reference, prompt, self.config)
 
     def _resolve_request_params(
         self,
@@ -191,8 +223,9 @@ class GoogleGenAIGenerator(BaseGenerator):
         aspect_ratio: Optional[str],
         image_size: Optional[str],
         thinking_level: Optional[str],
+        task: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Resolve aspect ratio, image size and thinking level for one prompt.
+        """Resolve aspect ratio, image size, thinking level and task.
 
         Each follows CLI flag > entry > header > config default. Custom
         pixel sizes can't be sent with an aspect ratio, so an explicit
@@ -211,6 +244,19 @@ class GoogleGenAIGenerator(BaseGenerator):
         final_aspect = explicit_aspect or self.config.get(
             "genai.defaults.aspect_ratio", "1:1"
         )
+        final_task = self._resolve_param("task", task, prompt)
+        if final_task is not None:
+            final_task = str(final_task).strip().lower().replace("-", "_")
+            if final_task not in GENAI_TASKS:
+                raise ValueError(
+                    f"task '{final_task}' is not one of {', '.join(GENAI_TASKS)}"
+                )
+        # With reference images (an edit, an upscale, a layer split) the
+        # output should keep the input's shape, so the config's default
+        # aspect ratio isn't sent; an explicit one still is. Sending the
+        # 1:1 default squared a 3:2 input (observed 2026-12-11).
+        if getattr(prompt, "input_images", None) and not explicit_aspect:
+            final_aspect = None
         if is_custom_pixel_size(final_size):
             if explicit_aspect:
                 print(
@@ -237,6 +283,7 @@ class GoogleGenAIGenerator(BaseGenerator):
             "aspect_ratio": final_aspect,
             "image_size": final_size,
             "thinking_level": level,
+            "task": final_task,
         }
 
     def _build_generate_config(self, request_params: Dict[str, Any]):
@@ -244,6 +291,8 @@ class GoogleGenAIGenerator(BaseGenerator):
         for key in ("aspect_ratio", "image_size", "background"):
             if request_params.get(key):
                 image_config[key] = request_params[key]
+        if request_params.get("task"):
+            image_config["task"] = request_params["task"].upper()
 
         config_params: Dict[str, Any] = {
             "response_modalities": ["IMAGE"],
@@ -345,8 +394,8 @@ class GoogleGenAIGenerator(BaseGenerator):
     def _service_metadata(self, *, request_params, usage=None, **_) -> Dict[str, Any]:
         meta: Dict[str, Any] = {}
         for key in (
-            "aspect_ratio", "image_size", "thinking_level", "background",
-            "mime_type",
+            "task", "aspect_ratio", "image_size", "thinking_level",
+            "background", "mask_image", "mime_type",
         ):
             if request_params.get(key):
                 meta[key] = request_params[key]
@@ -380,6 +429,66 @@ class GoogleGenAIGenerator(BaseGenerator):
     # Service-specific helpers
     # ------------------------------------------------------------------
 
+    def _reference_parts(
+        self, prompt: ArtPrompt, mask_image: Optional[str] = None
+    ) -> List[Any]:
+        """The reference images for `contents`, in input order.
+
+        Without a mask they are plain PIL images, as before. With one
+        (`mask_image:` or `--mask-image`), each becomes a PNG Part: the
+        first input tagged BASE_IMAGE, then the mask tagged MASK, then
+        any further inputs untagged.
+        """
+        images = self._load_input_images(prompt)
+        mask_raw = mask_image or (getattr(prompt, "overrides", {}) or {}).get(
+            "mask_image"
+        )
+        if not mask_raw:
+            return images
+        if not images:
+            raise ValueError(
+                f"mask_image needs a base image in input_images "
+                f"(prompt '{prompt.id}')"
+            )
+        mask = self._open_image(mask_raw, prompt, "mask_image")
+        base = images[0]
+        if mask.size != base.size:
+            raise ValueError(
+                f"mask_image is {mask.size[0]}x{mask.size[1]} but the base "
+                f"image is {base.size[0]}x{base.size[1]}; they must match "
+                f"(prompt '{prompt.id}')"
+            )
+        print(f"  Masked edit: {mask_raw} over the first input image")
+        parts = [
+            self._image_part(base, "BASE_IMAGE"),
+            self._image_part(mask.convert("L"), "MASK"),
+        ]
+        parts.extend(self._image_part(img) for img in images[1:])
+        return parts
+
+    @staticmethod
+    def _image_part(image: Image.Image, reference_type: Optional[str] = None):
+        buf = BytesIO()
+        image.save(buf, format="PNG")
+        kwargs: Dict[str, Any] = {
+            "inline_data": types.Blob(data=buf.getvalue(), mime_type="image/png")
+        }
+        if reference_type:
+            kwargs["image_metadata"] = types.ImageMetadata(
+                reference_type=reference_type
+            )
+        return types.Part(**kwargs)
+
+    def _open_image(self, raw: str, prompt: ArtPrompt, key: str) -> Image.Image:
+        p = self.config.resolve_reference(raw)
+        if not p.exists():
+            raise FileNotFoundError(
+                f"{key} path not found: {p} (from prompt '{prompt.id}')"
+            )
+        with Image.open(p) as img:
+            img.load()
+            return img.copy()
+
     def _load_input_images(self, prompt: ArtPrompt) -> List[Image.Image]:
         """Open every `prompt.input_images` path as a PIL Image.
 
@@ -390,18 +499,7 @@ class GoogleGenAIGenerator(BaseGenerator):
         bytes into the request itself.
         """
         paths = getattr(prompt, "input_images", None) or []
-        loaded: List[Image.Image] = []
-        for raw in paths:
-            p = self.config.resolve_reference(raw)
-            if not p.exists():
-                raise FileNotFoundError(
-                    f"input_images path not found: {p} "
-                    f"(from prompt '{prompt.id}')"
-                )
-            with Image.open(p) as img:
-                img.load()
-                loaded.append(img.copy())
-        return loaded
+        return [self._open_image(raw, prompt, "input_images") for raw in paths]
 
     def _build_safety_settings(self):
         """Build SafetySetting list from per-model config, if present."""

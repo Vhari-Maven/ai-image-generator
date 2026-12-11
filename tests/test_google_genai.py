@@ -209,3 +209,120 @@ class TestPricing:
         b = get_cost_usd("gemini-3-pro-image-preview",
                          input_tokens=10, output_tokens=10)
         assert a == b
+
+
+class TestTasks:
+    def test_svg_layering_sent(self, gen, tmp_path):
+        _, cfg = _run(gen, tmp_path, [_part(_png_bytes())],
+                      _Prompt({"task": "svg_layering"}))
+        assert cfg.image_config.task.value == "SVG_LAYERING"
+
+    def test_upscale_needs_inputs(self, gen, tmp_path):
+        with pytest.raises(ValueError, match="input_images"):
+            _run(gen, tmp_path, [_part(_png_bytes())],
+                 _Prompt({"task": "upscale"}))
+
+    def test_upscale_drops_default_aspect(self, gen, tmp_path):
+        ref = tmp_path / "ref.png"
+        Image.new("RGB", (8, 8)).save(ref)
+        prompt = _Prompt({"task": "Upscale", "image_size": "4K"})
+        prompt.input_images = [str(ref)]
+        paths, cfg = _run(gen, tmp_path, [
+            _part(_png_bytes()), _part(_png_bytes()),
+        ], prompt)
+        assert cfg.image_config.task.value == "UPSCALE"
+        assert cfg.image_config.aspect_ratio is None
+        assert [p.rsplit("/", 1)[1] for p in paths] == ["p.png", "p-2.png"]
+        contents = gen.client.models.calls[0]["contents"]
+        assert not any(isinstance(c, str) for c in contents)
+
+    def test_unknown_task(self, gen, tmp_path):
+        with pytest.raises(ValueError):
+            _run(gen, tmp_path, [_part(_png_bytes())],
+                 _Prompt({"task": "inpaint"}))
+
+
+class TestMask:
+    def _refs(self, tmp_path, mask_size=(8, 8)):
+        base = tmp_path / "base.png"
+        mask = tmp_path / "mask.png"
+        extra = tmp_path / "extra.png"
+        Image.new("RGB", (8, 8)).save(base)
+        Image.new("L", mask_size, 255).save(mask)
+        Image.new("RGB", (4, 4)).save(extra)
+        return str(base), str(mask), str(extra)
+
+    def test_parts_are_tagged(self, gen, tmp_path):
+        base, mask, extra = self._refs(tmp_path)
+        prompt = _Prompt({"mask_image": mask})
+        prompt.input_images = [base, extra]
+        _run(gen, tmp_path, [_part(_png_bytes())], prompt)
+        contents = gen.client.models.calls[0]["contents"]
+        kinds = [
+            getattr(getattr(c, "image_metadata", None), "reference_type", None)
+            for c in contents[:-1]
+        ]
+        assert [k.value if k else None for k in kinds] == [
+            "BASE_IMAGE", "MASK", None,
+        ]
+        assert contents[-1] == "a red apple"
+        info = Image.open(tmp_path / "p.png").info
+        assert info["mask_image"] == mask
+
+    def test_size_mismatch(self, gen, tmp_path):
+        base, mask, _ = self._refs(tmp_path, mask_size=(4, 4))
+        prompt = _Prompt({"mask_image": mask})
+        prompt.input_images = [base]
+        with pytest.raises(ValueError, match="must match"):
+            _run(gen, tmp_path, [_part(_png_bytes())], prompt)
+
+    def test_needs_base(self, gen, tmp_path):
+        _, mask, _ = self._refs(tmp_path)
+        with pytest.raises(ValueError, match="base image"):
+            _run(gen, tmp_path, [_part(_png_bytes())],
+                 _Prompt({"mask_image": mask}))
+
+
+class TestEditAspect:
+    def test_edit_drops_default_aspect(self, gen, tmp_path):
+        ref = tmp_path / "ref.png"
+        Image.new("RGB", (12, 8)).save(ref)
+        prompt = _Prompt()
+        prompt.input_images = [str(ref)]
+        _, cfg = _run(gen, tmp_path, [_part(_png_bytes())], prompt)
+        assert cfg.image_config.aspect_ratio is None
+
+    def test_edit_keeps_explicit_aspect(self, gen, tmp_path):
+        ref = tmp_path / "ref.png"
+        Image.new("RGB", (12, 8)).save(ref)
+        prompt = _Prompt({"aspect_ratio": "16:9"})
+        prompt.input_images = [str(ref)]
+        _, cfg = _run(gen, tmp_path, [_part(_png_bytes())], prompt)
+        assert cfg.image_config.aspect_ratio == "16:9"
+
+
+class TestGroupPostprocess:
+    def test_reproject_runs_once_on_all_layers(self, gen, tmp_path, monkeypatch):
+        ref = tmp_path / "ref.png"
+        Image.new("RGBA", (8, 8), (200, 150, 200, 255)).save(ref)
+        prompt = _Prompt()
+        prompt.input_images = [str(ref)]
+        prompt.reproject_layers = "true"
+        calls = []
+        import postprocess.reproject as rp
+        monkeypatch.setattr(
+            rp.ReprojectLayersStage, "apply_group",
+            lambda self, paths, reference, p, cfg: calls.append(
+                ([x.name for x in paths], reference.size)),
+        )
+        _run(gen, tmp_path, [_part(_png_bytes("RGBA")), _part(_png_bytes("RGBA"))],
+             prompt)
+        assert calls == [(["p.png", "p-2.png"], (8, 8))]
+
+    def test_off_by_default(self, gen, tmp_path, monkeypatch):
+        calls = []
+        import postprocess.reproject as rp
+        monkeypatch.setattr(rp.ReprojectLayersStage, "apply_group",
+                            lambda *a: calls.append(a))
+        _run(gen, tmp_path, [_part(_png_bytes()), _part(_png_bytes())])
+        assert calls == []

@@ -61,3 +61,19 @@ def test_entry_overrides_header_flags_and_engine(tmp_path):
     assert p.model == "gpt-image-2"
     assert p.service == "openai"
     assert p.overrides["quality"] == "high"
+
+
+def test_reproject_layers_entry_wins(tmp_path):
+    coll = tmp_path / "prompts" / "c"
+    coll.mkdir(parents=True)
+    (coll / "x.prompts").write_text(
+        "---\nreproject_layers: true\n---\n\n"
+        "=== a ===\nfilename: a.png\ntitle: a\ndescription: a\n\nsplit it\n\n"
+        "=== b ===\nfilename: b.png\ntitle: b\ndescription: b\n"
+        "reproject_layers: false\n\nsplit it\n"
+    )
+    parser = PromptsFileParser(str(tmp_path), "prompts", "art/{collection}")
+    _, entries = parser.parse_prompts_file(coll / "x.prompts")
+    prompts = {e.id: e.to_art_prompt("c") for e in entries}
+    assert prompts["a"].reproject_layers == "true"
+    assert prompts["b"].reproject_layers == "false"
