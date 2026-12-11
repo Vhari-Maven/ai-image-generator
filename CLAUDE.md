@@ -61,6 +61,15 @@ google-genai ≥ 3.8:
   a text part is a bare 400. The `.prompts` entry still needs a body line.
   `svg_layering` returns an `.svg` (named `<g id=…>` layers, text as
   `<text>`, a Google Fonts `@import`) beside a PNG preview.
+- Layer decomposition (Nano Banana 3) has no parameter: send the image
+  in `input_images` and ask in the prompt for N registered, full-canvas
+  layers (3 to 6), naming what goes on each, with layer 0 the background
+  filled in. The response holds N images, saved `<stem>.png`,
+  `<stem>-2.png`…: layer 0 opaque (JPEG), the rest transparent PNG.
+  Leave `remove_background` off, or every layer comes back transparent,
+  layer 0 too. Billed per layer (4 layers at 1K: 4,480 tokens, $0.14).
+- With `input_images` and no explicit `aspect_ratio`, the config's
+  default aspect ratio is not sent, so an edit keeps its input's shape.
 - `mask_image:` / `--mask-image` (Nano Banana 3): a masked edit. The first
   of `input_images` goes as `BASE_IMAGE`, the mask (white = edit, same
   size as the base) as `MASK`, other inputs untagged.
@@ -706,6 +715,16 @@ SVG (48 paths, live text), but spent 9,642 output + 3,501 thought tokens.
 The tool prices those as image output (~$0.29); if SVG bills at a
 text-output rate, the real cost is lower. Keep SVG layering for flat
 graphic work.
+
+**Nano Banana 3 layer decomposition (2026-12-11).** The bench
+background (1536×1024) split into 4 prompted layers (room, cabinets,
+benches, small objects) in 28 s for $0.14, at 1248×832. Layer 0 had the
+furniture removed and the floor and walls filled in convincingly; the
+other layers were clean cutouts that stacked back into the picture. It
+dropped things the prompt didn't name: the hanging lamps, the rug and the
+window plants were in no layer. Name every element you want kept. The
+first try sent the default 1:1 aspect ratio and came back square and
+reframed, which is why edits now skip it.
 
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the

@@ -281,3 +281,21 @@ class TestMask:
         with pytest.raises(ValueError, match="base image"):
             _run(gen, tmp_path, [_part(_png_bytes())],
                  _Prompt({"mask_image": mask}))
+
+
+class TestEditAspect:
+    def test_edit_drops_default_aspect(self, gen, tmp_path):
+        ref = tmp_path / "ref.png"
+        Image.new("RGB", (12, 8)).save(ref)
+        prompt = _Prompt()
+        prompt.input_images = [str(ref)]
+        _, cfg = _run(gen, tmp_path, [_part(_png_bytes())], prompt)
+        assert cfg.image_config.aspect_ratio is None
+
+    def test_edit_keeps_explicit_aspect(self, gen, tmp_path):
+        ref = tmp_path / "ref.png"
+        Image.new("RGB", (12, 8)).save(ref)
+        prompt = _Prompt({"aspect_ratio": "16:9"})
+        prompt.input_images = [str(ref)]
+        _, cfg = _run(gen, tmp_path, [_part(_png_bytes())], prompt)
+        assert cfg.image_config.aspect_ratio == "16:9"

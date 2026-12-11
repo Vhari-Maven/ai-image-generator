@@ -233,9 +233,11 @@ class GoogleGenAIGenerator(BaseGenerator):
                 raise ValueError(
                     f"task '{final_task}' is not one of {', '.join(GENAI_TASKS)}"
                 )
-        # An upscale keeps each input's shape, so the config's default
-        # aspect ratio isn't sent; an explicit one still is.
-        if final_task == "upscale" and not explicit_aspect:
+        # With reference images (an edit, an upscale, a layer split) the
+        # output should keep the input's shape, so the config's default
+        # aspect ratio isn't sent; an explicit one still is. Sending the
+        # 1:1 default squared a 3:2 input (observed 2026-12-11).
+        if getattr(prompt, "input_images", None) and not explicit_aspect:
             final_aspect = None
         if is_custom_pixel_size(final_size):
             if explicit_aspect:
