@@ -46,8 +46,9 @@ google-genai ≥ 3.8:
 - `thinking_level:` / `--thinking-level`: `minimal` … `xhigh`. Nano
   Banana 3 accepts only `minimal`, `medium` and `high`; `low` and `xhigh`
   are a 400 (probed 2026-12-11). Thought
-  tokens land in PNG metadata as `thoughts_tokens`; they are not priced
-  in `pricing.py` yet.
+  tokens land in PNG metadata as `thoughts_tokens` and are priced at the
+  model's text-output rate ($7.50/M on Nano Banana 3, from 2.1's launch
+  coverage, unverified).
 - `remove_background: true` on Nano Banana 3 sends
   `background=TRANSPARENT` and skips rembg, like the OpenAI path; a rembg
   model name still forces the local pipeline. Older Gemini models keep

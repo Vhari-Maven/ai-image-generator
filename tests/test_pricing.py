@@ -45,3 +45,14 @@ class TestOpenAI:
 
     def test_unknown_model_returns_none(self):
         assert get_cost_usd("gpt-image-9", input_tokens=1, output_tokens=1) is None
+
+
+def test_gemini_thinking_billed_at_text_output_rate():
+    from pricing import get_cost_usd
+
+    base = get_cost_usd("gemini-nano-banana-3", input_tokens=100, output_tokens=1120)
+    with_thoughts = get_cost_usd(
+        "gemini-nano-banana-3", input_tokens=100, output_tokens=1120,
+        thoughts_tokens=1000,
+    )
+    assert with_thoughts - base == pytest.approx(1000 * 7.50 / 1_000_000)
