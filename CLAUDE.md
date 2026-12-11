@@ -735,7 +735,14 @@ small at full-body scale. On a 1024×640 face crop (`image_size:
 1024x640`, `remove_background: true`) a 3-layer split (face base with
 the features painted out, eyes and brows, mouth) lined up exactly: the
 stacked layers differ from the input by ~1/255 on average. 16 s, $0.10.
-Decompose faces from a face crop, one job per request.
+Decompose faces from a face crop, one job per request. Then a masked
+edit of the same crop (eyes-and-brows box plus mouth box, cut from the
+decomposed feature layers' bounding boxes, ~12% of the crop) made a
+teasing expression that changed 0.16% of pixels outside the mask. The
+masked region, feathered and laid on the blank base, gives an expression
+layer that sits seamlessly in place. $0.037 per mood. Take the boxes
+from alpha > 200 and drop specks: the feature layers carry faint stray
+alpha across the canvas.
 
 **Known gap:** `image_input_tokens` in PNG metadata is unset on the
 edit path because the SDK's usage object didn't expose the
