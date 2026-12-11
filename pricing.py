@@ -40,11 +40,28 @@ def _openai_rates(model: str):
 
 # Gemini image models — per-million-token rates (USD).
 # Image output billed at the image-output rate; text prompt billed at input rate.
+# Thinking tokens (usage thoughts_token_count) are not priced here yet.
+# gemini-nano-banana-3 and -2.1 rates (2026-12-11) are from launch coverage
+# (~$0.034 per 1K image), not yet checked against Google's pricing page.
 _GEMINI_TOKEN_RATES_USD_PER_M = {
+    "gemini-nano-banana-3":           {"input": 1.50, "image_output": 30.00},
+    "gemini-nano-banana-2.1":         {"input": 1.50, "image_output": 30.00},
     "gemini-3.1-flash-image-preview": {"input": 0.50, "image_output": 60.00},
+    "gemini-3.1-flash-image":         {"input": 0.50, "image_output": 60.00},
     "gemini-3-pro-image-preview":     {"input": 2.00, "image_output": 120.00},
+    "gemini-3-pro-image":             {"input": 2.00, "image_output": 120.00},
     "gemini-2.5-flash-image":         {"input": 0.30, "image_output": 30.00},
 }
+
+
+def _gemini_rates(model: str):
+    """Exact match first, then alias-prefix for dated snapshots."""
+    if model in _GEMINI_TOKEN_RATES_USD_PER_M:
+        return _GEMINI_TOKEN_RATES_USD_PER_M[model]
+    for alias in sorted(_GEMINI_TOKEN_RATES_USD_PER_M, key=len, reverse=True):
+        if model.startswith(alias + "-"):
+            return _GEMINI_TOKEN_RATES_USD_PER_M[alias]
+    return None
 
 
 def get_cost_usd(
@@ -83,8 +100,8 @@ def get_cost_usd(
         ) / 1_000_000
         return round(cost, 6)
 
-    if model in _GEMINI_TOKEN_RATES_USD_PER_M:
-        rates = _GEMINI_TOKEN_RATES_USD_PER_M[model]
+    rates = _gemini_rates(model)
+    if rates is not None:
         if input_tokens is not None and output_tokens is not None:
             cost = (
                 input_tokens * rates["input"]

@@ -47,6 +47,7 @@ Resolution order: env var → `/run/secrets/<stem>` → gpg-decrypt
 ## Models
 
 **Google GenAI** (Gemini `generateContent` API):
+- `gemini-nano-banana-3` — Nano Banana 3 (up to 8K, native transparency)
 - `gemini-3.1-flash-image-preview` — Nano Banana 2 (GenAI default)
 - `gemini-3-pro-image-preview` — Nano Banana Pro (highest fidelity)
 - `gemini-2.5-flash-image` — Nano Banana (cheapest)

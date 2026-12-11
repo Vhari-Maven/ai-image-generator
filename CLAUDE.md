@@ -24,9 +24,46 @@ GenAI is selected per file with `service: genai` or via `--service`.
 
 | Model ID | Nickname | Use case |
 |---|---|---|
+| `gemini-nano-banana-3` | Nano Banana 3 | Released 2026-12-08, paid tier only. 1K to 8K or custom pixels, native transparent PNG, thinking levels, upscale and SVG-layering tasks, masked edits |
 | `gemini-3.1-flash-image-preview` | Nano Banana 2 | **GenAI default.** Fast + advanced reasoning, strong text rendering |
 | `gemini-3-pro-image-preview` | Nano Banana Pro | Highest fidelity, best text rendering, slowest/most expensive |
 | `gemini-2.5-flash-image` | Nano Banana | Cheapest, lowest latency, older generation |
+
+GA aliases also exist on the API (`gemini-3.1-flash-image`,
+`gemini-3-pro-image`, `gemini-nano-banana-2.1`,
+`gemini-3.1-flash-lite-image`); `models.list()` shows what a key can reach.
+
+Levers wired from `.prompts` (header or entry) and the CLI, needing
+google-genai ≥ 3.8:
+
+- `image_size:` / `--image-size`: `512`, `1K`, `2K`, `4K`, `8K` (the K
+  is normalized to uppercase), or custom `WxH` pixels on Nano Banana 3.
+  Nano Banana 3 itself rejects `512` (it takes `1K`/`2K`/`4K`/`8K`/`WxH`,
+  aspect between 1:8 and 8:1). 1K at 3:4 came back 864×1152.
+  Custom pixels can't be sent with an aspect ratio, so the aspect ratio
+  is dropped then. Unset means the model's default (1K). OpenAI's
+  `size:` is ignored on GenAI.
+- `thinking_level:` / `--thinking-level`: `minimal` … `xhigh`. Nano
+  Banana 3 accepts only `minimal`, `medium` and `high`; `low` and `xhigh`
+  are a 400 (probed 2026-12-11). Thought
+  tokens land in PNG metadata as `thoughts_tokens`; they are not priced
+  in `pricing.py` yet.
+- `remove_background: true` on Nano Banana 3 sends
+  `background=TRANSPARENT` and skips rembg, like the OpenAI path; a rembg
+  model name still forces the local pipeline. Older Gemini models keep
+  using rembg.
+- Thought parts in the response are skipped; an `image/svg+xml` part is
+  written as `<stem>.svg` beside the PNG.
+- Not wired yet: `task` (`UPSCALE`, `SVG_LAYERING`), masked edits
+  (`image_metadata.reference_type` = `BASE_IMAGE` / `MASK`),
+  `person_generation`. `output_mime_type` is Vertex-only, so opaque
+  renders may arrive as JPEG; they are re-saved as PNG and the returned
+  type is kept as `mime_type` in metadata.
+- The client uses API version `v1beta`: SDK 3.x defaults to `v1`, which
+  rejects `image_config.background` and `.task` as unknown fields.
+- Nano Banana 3 pricing in `pricing.py` ($1.50 in / $30 image out per 1M,
+  ~$0.034 per 1K image) is from launch coverage, not yet checked against
+  Google's pricing page.
 
 Notes:
 - Supported aspect ratios (all): `1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9, 1:4, 4:1, 1:8, 8:1`
@@ -372,7 +409,7 @@ ai-image-generator/
 ├── generators/
 │   ├── base_generator.py    # Batch threading, save/metadata, post-process hook,
 │   │                        # parameter resolution, cost lookup
-│   ├── google_genai.py      # Gemini generateContent (Nano Banana family)
+│   ├── google_genai.py      # Gemini generateContent (Nano Banana 3 / 2 / Pro)
 │   └── openai_image.py      # OpenAI gpt-image-2.5 / 2 / 1.5 / 1
 ├── postprocess/
 │   ├── __init__.py          # Stage registry — register new stages here

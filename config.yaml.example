@@ -39,6 +39,8 @@ output:
 # Google GenAI — Gemini image models via generateContent API (Nano Banana family)
 genai:
   # Options:
+  #   gemini-nano-banana-3            (Nano Banana 3 — 512 to 8K or custom WxH,
+  #                                    native transparency, upscale, SVG layers)
   #   gemini-3.1-flash-image-preview  (Nano Banana 2 — fast, advanced reasoning; default)
   #   gemini-3-pro-image-preview      (Nano Banana Pro — highest fidelity, best text rendering)
   #   gemini-2.5-flash-image          (Nano Banana — cheapest, lowest latency)
@@ -47,10 +49,16 @@ genai:
   # Default when no .prompts header / per-entry override / CLI flag supplies one.
   defaults:
     aspect_ratio: "1:1"
+    # image_size: "1K"        # 512 / 1K / 2K / 4K / 8K, or custom "WxH"
+    # thinking_level: "low"   # minimal / low / medium / high / xhigh
 
   # Supported aspect ratios (Gemini 3.x):
   # 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9, 1:4, 4:1, 1:8, 8:1
   models:
+    "gemini-nano-banana-3":
+      max_images: 1
+      rpm_limit: 50
+
     "gemini-3.1-flash-image-preview":
       max_images: 1
       rpm_limit: 50
