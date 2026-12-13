@@ -671,6 +671,77 @@ each generation; just run the real generation in the background. Only
 reach for dry-run when the tool's plumbing has changed and you want to
 verify the new resolution behavior before spending money.
 
+## Prompting Nano Banana 3
+
+Learned on 2026-12-11 to 12-13 from about 25 renders of one fatesworn
+character (Syn), compared with her approved sunburst concept. Treat these
+as first findings; most variants were one roll each. Fuller notes:
+<https://claude.ai/artifact/SNSnCYVQ2w1PbGWQsWUVQm>.
+
+**Don't port sunburst prompts as they are.** The same prompt gives a
+different register of art. Sunburst drifted toward its own taste
+(semi-realistic, manhwa-like faces, ~9-head proportions, soft blended
+shading, a muted warm palette) whatever the prompt said. NB3 does what
+the words say: our "anime game character art … cel shading … large
+expressive eyes" came out as classic anime and gacha art (big bright
+eyes, ~7.7 heads, hard cel, saturated, glossy). On NB3, say the things
+sunburst supplied for free.
+
+**Start minimal and build up.** Google's own guidance for NB3 is "a
+narrative scene, not keywords": one paragraph, subject + action +
+setting + composition + style. A three-sentence prompt with a one-line
+style anchor already gave the same rendering as the sunburst prompt's
+Art Style / Framing / Lighting blocks. Add layers (palette, outfit,
+props) one at a time; a prompt about a third the length of the sunburst
+one matched it on design. Phrase things positively and keep negatives
+for clean exclusions. Unsaid parts get a genre default: "a student at an
+academy of magic" with no outfit given got a school uniform.
+
+**The style sentence is the main lever, and the look has separate
+dials.**
+- Register: "semi-realistic anime illustration, like a Korean manhwa or
+  a fantasy RPG character portrait" moved NB3 most of the way to
+  sunburst's look. Rewording an anime-cel line with stronger cel terms
+  changed nothing.
+- Face: set by how the eyes are described. "Narrow almond-shaped eyes
+  with a heavy upper lash line" gives a mature face; any "anime eyes"
+  snaps back to classic anime.
+- Rendering: "soft shading over cel-shaded forms", "muted, warm
+  palette", "matte finish" move in small steps.
+- Proportions: style words don't move them. A sentence of its own
+  ("tall, elegant fashion-illustration proportions, about nine heads
+  tall, with long legs") took Syn from 7.7 to ~8.1 heads.
+- Expression: needs a sentence of its own ("proud and a little haughty:
+  one eyebrow raised, a faint, knowing smirk, chin slightly lifted"); a
+  short tag gave a pleasant smile.
+
+**Details are literal.** "Bold and thick-lined" tattoos came out as
+heavy tribal blocks and "fine" ones faint; "solid jet-black ink,
+medium-weight lines that stand out crisply" plus a part-by-part coverage
+list gave the intended weight. Hexes nudge more than dictate and render
+near face value (sunburst had darkened our oxblood toward brown). Tie
+each accent color to a part, or it lands somewhere arbitrary. Don't give
+two pose instructions that pull against each other: "weight on one leg"
+lost to a framing line asking for hips and feet square to the viewer.
+
+**Style range.** Anime sub-styles (gacha splash, atsunuri, visual-novel
+sprite, Art Nouveau, 90s cel, toon 3D) moved the face, line and finish
+but stayed close to NB3's house look; 90s cel and Western painterly
+moved most. Other media (high-poly 3D, classical oil, Western comic ink,
+ink and watercolor) each read as their own medium with the design
+intact; 3D and oil drifted back to realistic proportions. A "gacha"
+style sentence also took liberties with the design (a thigh slit, a
+skirt in motion).
+
+**Resolution and thinking.** NB3 has no quality tier. 2K adds real
+detail over 1K (finer hair, lashes, engraving), not just pixels, for
+~$0.015 more. `thinking_level: high` used 3 to 4× the thought tokens
+(4,667 to 6,510 vs ~1,500 to 2,000), took 2 to 2.4× as long (32 to 41 s
+at 2K) and showed no gain in rendering; on one roll it followed the
+outfit text more literally where default thinking let the style add a
+slit. Thought tokens are billed: at the default level they add ~$0.013
+to $0.03 a render. Leave thinking at the default for character art.
+
 ## Field notes (observed 2026-09-11, gpt-image-2.5 launch week)
 
 Things learned from real runs that the API docs don't tell you.
@@ -746,14 +817,15 @@ of the result ("must not be mistakable for an official seal").
 
 **Nano Banana 3 first runs (2026-12-11, fatesworn prompts).** One roll
 each. The tokens look fixed per size: 1,120 output tokens at 1K and 1,680
-at 2K (~$0.034 / ~$0.050), plus 400 to 1,500 thought tokens at the
-default thinking level. 6 to 14 seconds each, well under the cloud
+at 2K (~$0.034 / ~$0.050), plus 400 to 4,000 thought tokens at the
+default thinking level (later runs, see *Prompting Nano Banana 3*). 6 to 14 seconds each, well under the cloud
 proxy's 30-second limit. A face-expression edit of a 1024×640 crop
 (`image_size: 1024x640`, reference in `input_images`) kept every pixel
 off the face and changed only the expression, as good as sunburst's
 edits. A long, exacting character prompt kept the design but dropped
 some hard constraints that sunburst honored, such as "no slits" on a skirt
-and the neckline, and framed the figure smaller. Opaque renders came back as
+and the neckline, and framed the figure smaller (that prompt was tuned
+for sunburst; see *Prompting Nano Banana 3*). Opaque renders came back as
 JPEG (`mime_type: image/jpeg`; transparent ones are PNG), but the noise
 is slight: on the face edit's flat gray the render differed from the
 reference by at most 4/255 (mean ~1), well under a layer-diff threshold.
