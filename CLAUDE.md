@@ -73,7 +73,13 @@ google-genai ≥ 3.8:
   default aspect ratio is not sent, so an edit keeps its input's shape.
 - `mask_image:` / `--mask-image` (Nano Banana 3): a masked edit. The first
   of `input_images` goes as `BASE_IMAGE`, the mask (white = edit, same
-  size as the base) as `MASK`, other inputs untagged.
+  size as the base) as `MASK`, other inputs untagged. The base must be
+  opaque: a transparent (RGBA) base is a 400 ("Transparent (RGBA) base
+  images are not supported for masked editing"). For a cut-out
+  character, flatten the render on a flat gray, edit with
+  `remove_background` off, then put the original alpha back on the
+  result (observed 2026-12-13; the edit came back the same size, so the
+  alpha lined up as is).
 - `person_generation` is not on the Gemini API (unknown field on
   v1beta), so it isn't wired. `output_mime_type` is Vertex-only, so opaque
   renders may arrive as JPEG; they are re-saved as PNG and the returned
